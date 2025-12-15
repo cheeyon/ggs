@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hunger Log</title>
+  <meta name="theme-color" content="#ffffff" />
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 16px; background: #f9f9f9; }
+    h1 { font-size: 1.4rem; margin-bottom: 8px; }
+    h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+    .meal { display: flex; align-items: center; margin-bottom: 10px; background: #fff; padding: 12px; border-radius: 10px; }
+    .meal span { flex: 1; }
+    .buttons button {
+      margin-left: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      background: #fff;
+      font-size: 1rem;
+    }
+    .buttons button.active { background: #007aff; color: #fff; border-color: #007aff; }
+    .total { margin-top: 12px; font-size: 1.2rem; font-weight: bold; }
+    .history { background:#fff; border-radius:10px; padding:12px; }
+    .history div { display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.95rem; }
+    .small { color:#666; font-size:0.85rem; }
+    .export { margin-top:10px; padding:8px 12px; border:none; border-radius:8px; background:#007aff; color:#fff; font-size:1rem; }
+  </style>
+</head>
+<body>
+  <h1>今日の食事記録</h1>
+  <div class="small" id="today"></div>
+
+  <div id="meals"></div>
+  <div class="total" id="total">合計: 0</div>
+
+  <h2>過去の記録</h2>
+  <div class="history" id="history"></div>
+
+  <button class="export" id="exportBtn">CSVとして保存</button>
+
+<script>
+const mealsContainer = document.getElementById('meals');
+const totalEl = document.getElementById('total');
+const historyEl = document.getElementById('history');
+const todayEl = document.getElementById('today');
+const exportBtn = document.getElementById('exportBtn');
+
+const todayKey = new Date().toISOString().slice(0,10);
+todayEl.textContent = todayKey;
+
+let data = JSON.parse(localStorage.getItem(todayKey)) || Array(6).fill(null);
+
+function renderMeals() {
+  mealsContainer.innerHTML = '';
+  let sum = 0;
+
+  data.forEach((value, index) => {
+    const row = document.createElement('div');
+    row.className = 'meal';
+
+    const label = document.createElement('span');
+    label.textContent = `食事 ${index + 1}`;
+
+    const buttons = document.createElement('div');
+    buttons.className = 'buttons';
+
+    [2,1,0].forEach(v => {
+      const btn = document.createElement('button');
+      btn.textContent = v;
+      if (value === v) btn.classList.add('active');
+      btn.onclick = () => {
+        data[index] = v;
+        localStorage.setItem(todayKey, JSON.stringify(data));
+        render();
+      };
+      buttons.appendChild(btn);
+    });
+
+    row.appendChild(label);
+    row.appendChild(buttons);
+    mealsContainer.appendChild(row);
+
+    if (typeof value === 'number') sum += value;
+  });
+
+  totalEl.textContent = `合計: ${sum}`;
+}
+
+function renderHistory() {
+  historyEl.innerHTML = '';
+
+  const keys = Object.keys(localStorage)
+    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
+    .sort().reverse();
+
+  if (keys.length === 0) {
+    historyEl.textContent = 'まだ記録がありません';
+    return;
+  }
+
+  keys.forEach(k => {
+    const values = JSON.parse(localStorage.getItem(k)) || [];
+    const sum = values.filter(v => typeof v === 'number').reduce((a,b)=>a+b,0);
+
+    const row = document.createElement('div');
+    row.innerHTML = `<span>${k}</span><span>${sum}</span>`;
+    historyEl.appendChild(row);
+  });
+}
+
+function render() {
+  renderMeals();
+  renderHistory();
+}
+
+function exportCSV() {
+  let csv = '日付,食事1,食事2,食事3,食事4,食事5,食事6,合計\n';
+  const keys = Object.keys(localStorage).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  keys.forEach(k => {
+    const values = JSON.parse(localStorage.getItem(k)) || Array(6).fill('');
+    const sum = values.filter(v => typeof v === 'number').reduce((a,b)=>a+b,0);
+    csv += `${k},${values.join(',')},${sum}\n`;
+  });
+
+  const blob = new Blob([csv], {type: 'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `hunger_log_${todayKey}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+exportBtn.onclick = exportCSV;
+
+render();
+</script>
+</body>
+</html>
